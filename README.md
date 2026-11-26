@@ -1,44 +1,107 @@
-# 🛒 E-Commerce Platform API
+# 🛒# E-Commerce Platform API
 
-> A robust, layered backend service for a scalable e-commerce storefront, designed with a decoupled HTTP API surface and domain-driven entity modeling to handle complex vendor and multi-order fulfillment.
+The backend API for a multi-vendor online store. Customers browse products, fill a cart and place one order, and the API splits that order by vendor so each vendor fulfils only its own items.
 
-This project is implemented as a monolithic, layered backend service with a clear separation between the API, business orchestration, and data access layers. The architecture emphasizes maintainability and extensibility through dependency injection, repository abstractions, and highly explicit Entity Framework Core relationship modeling.
+Built with ASP.NET Core 8, Entity Framework Core and SQL Server. The Angular frontend lives in a separate repository.
 
-## 🛠️ Technology Stack
-* **Framework:** ASP.NET Core Web API (.NET 8)
-* **Language:** C# 12.0
-* **Database:** SQL Server
-* **ORM:** Entity Framework Core 8
-* **API Tooling:** Swagger / OpenAPI
-* **Authentication:** ASP.NET Core Identity
+## Features
 
-## ⚙️ Core System Mechanics & Architecture
+- **Products:** list all products, filter by category, view one product, add and update products.
+- **Cart:** add, update and remove items; view or clear a customer's cart.
+- **Customers:** create and update customers, look one up by email, view a profile, and save favourite products.
+- **Orders:** create an order from the cart or directly. Each order is split into one sub-order per vendor, and vendors can list their own sub-orders.
 
-The system design prioritizes explicit responsibility boundaries and complex relational constraints:
+## Tech stack
 
-* **Layered Architecture & Repository Pattern:** * Controllers are kept thin; they delegate execution to the Service Layer (e.g., `IOrderService`), which centralizes higher-level business workflows beyond standard CRUD operations.
-  * Repositories (`IProductRepository`, `ICustomerRepository`) encapsulate data access, reducing controller-level query complexity and enforcing the Dependency Inversion Principle.
-* **Advanced EF Core Domain Modeling:** * The schema is strictly controlled via fluent API configurations in `OnModelCreating`, explicitly managing composite keys and cascade behaviors.
-  * **Constrained Delete Behavior:** `ProductOfOrder` to `Product` uses `DeleteBehavior.Restrict` to preserve historical order integrity, while `ProductOfOrder` to `SubOrder` uses `DeleteBehavior.Cascade` to ensure line items are removed if a sub-order is canceled.
-* **TPC Inheritance Strategy:** * `ApplicationUser` utilizes a Table-per-Concrete-Type (TPC) mapping strategy. Customers and Vendors map to separate concrete tables, enabling role-specific data structures while preserving shared base authentication semantics.
-* **Domain-Driven Order Decomposition:** * Orders are decomposed into `Order -> SubOrder -> ProductOfOrder` to support complex multi-vendor fulfillment under a single customer transaction.
+| Area | Technology |
+|---|---|
+| Runtime | .NET 8, ASP.NET Core Web API |
+| Database | SQL Server, Entity Framework Core 8.0.23 |
+| User model | ASP.NET Core Identity 8.0.23 (`IdentityUser`) |
+| API docs | Swashbuckle (Swagger) 6.6.2 |
 
-## 💻 Running Locally
+## Project structure
 
-1. Clone the repository:
+```
+E-commerce-App-Web/
+├── Controllers/     # Product, Cart, Customer, Order endpoints
+├── Services/        # OrderService (per-vendor grouping), CartItemMapper, ShippingService
+├── Repositories/    # Data access (interfaces in IRepositories/)
+├── Models/          # Entities: users, products, orders, inventory
+├── DTO/             # Request/response shapes
+├── Migrations/      # EF Core migrations
+└── ContextOfEntities.cs
+```
+
+## Prerequisites
+
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- SQL Server (Express, Developer or LocalDB), or SQL Server in Docker
+- The EF Core CLI: `dotnet tool install --global dotnet-ef`
+
+## Getting started
+
+1. **Clone the repository**
+
    ```bash
-   git clone [https://github.com/MTM2025MT/E-commerce-App-Web-Back-end.git](https://github.com/MTM2025MT/E-commerce-App-Web-Back-end.git)
-   Navigate to the project directory:
+   git clone https://github.com/MTM2025MT/E-commerce-App-Web-Back-end.git
+   cd E-commerce-App-Web-Back-end/E-commerce-App-Web
+   ```
 
-Bash
-cd Ecommerce-angular-project
-Update appsettings.json with your local SQL Server connection string.
+2. **Set the connection string.** `appsettings.json` points to a local server named `MO_TALAL`. Change `ConnectionStrings:DefaultConnection` to your own server, for example:
 
-Apply Entity Framework migrations:
+   ```
+   Data Source=localhost;Initial Catalog=E-commerce;Integrated Security=True;Encrypt=False
+   ```
 
-Bash
-dotnet ef database update
-Run the application:
+3. **Create the database**
 
-Bash
-dotnet run
+   ```bash
+   dotnet ef database update
+   ```
+
+4. **Run the API**
+
+   ```bash
+   dotnet run --launch-profile https
+   ```
+
+   Swagger UI opens at **https://localhost:7046/swagger**.
+
+## Configuration
+
+| Setting | Required | Description |
+|---|---|---|
+| `ConnectionStrings:DefaultConnection` | Yes | SQL Server connection string |
+
+No other settings or secrets are needed.
+
+## Using the API
+
+| Area | Endpoints |
+|---|---|
+| Products | `GET /api/Product/GetAllProducts` · `GET /api/Product/{id}` · `GET /api/Product/{category}` · `POST /api/Product/AddProduct` · `PUT /api/Product/UpdateProduct/{id}` |
+| Cart | `GET /api/Cart/{customerId}` · `GET /api/Cart/{customerId}/products/{productId}` · `POST /api/Cart/items` · `PUT /api/Cart/{customerId}/products/{productId}` · `DELETE /api/Cart/{customerId}/products/{productId}` · `DELETE /api/Cart/{customerId}` |
+| Customers | `GET /api/Customer/by-email` · `GET /api/Customer/{id}` · `GET /api/Customer/{id}/profile` · `POST /api/Customer` · `PUT /api/Customer/{id}` · `POST /api/Customer/{id}/favorites/{productId}` |
+| Orders | `POST /api/Order/create-from-cart?customerId=` · `POST /api/Order/create-order` · `GET /api/Order/{orderId}` · `GET /api/Order/customer/{customerId}` · `GET /api/Order/vendor/{vendorId}/suborders` |
+
+A typical flow: create a customer → add products to the cart → `POST /api/Order/create-from-cart` → check the vendor sub-orders.
+
+Authentication is not implemented yet. The user model is based on `IdentityUser` so it can be added later.
+
+<!--
+## Screenshots
+
+![Swagger UI](docs/swagger.png)
+-->
+
+## Tests
+
+There are no automated tests yet. Use Swagger UI to try the endpoints.
+
+## Design notes
+
+- **One order, many vendors.** An order is split into `Order → SubOrder → ProductOfOrder`: one sub-order per vendor. The customer checks out once, and each vendor sees only its part.
+- **Table-per-concrete-type users.** `ApplicationUser` uses the TPC mapping strategy, so customers, vendors and employees each get their own table with only their own columns.
+- **Order history is protected.** Deleting a product is restricted while orders reference it (`DeleteBehavior.Restrict`). Deleting a sub-order removes its line items (`DeleteBehavior.Cascade`).
+- **Thin controllers.** Controllers call `IOrderService` and the repositories; grouping cart items by vendor lives in `OrderService`.
